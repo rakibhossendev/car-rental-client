@@ -41,7 +41,7 @@ export const auth = betterAuth({
     },
     emailAndPassword: {
         enabled: true,
-        requireEmailVerification: true,
+        requireEmailVerification: false,
     },
     user: {
         additionalFields: {
@@ -61,7 +61,7 @@ export const auth = betterAuth({
             expiresIn: 300, // 5 minutes expiration
             otpLength: 6,
             storeOTP: "hashed", // Hashed in database (never plaintext)
-            sendVerificationOnSignUp: true,
+            sendVerificationOnSignUp: false,
         })
     ],
     session: {

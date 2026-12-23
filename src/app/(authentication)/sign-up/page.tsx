@@ -19,13 +19,7 @@ const benefits = [
   "Manage your bookings in one place",
 ];
 
-export default async function SignUpPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ verifyEmail?: string }>;
-}) {
-  const { verifyEmail } = await searchParams;
-  
+export default async function SignUpPage() {
 
   return (
     <>
@@ -178,7 +172,7 @@ export default async function SignUpPage({
                     </div>
                   }
                 >
-                  <SignupForm initialVerifyEmail={verifyEmail} />
+                  <SignupForm />
                 </Suspense>
               </div>
 

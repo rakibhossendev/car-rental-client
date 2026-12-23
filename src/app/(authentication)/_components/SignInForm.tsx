@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { authClient, signIn } from "@/lib/auth-client";
+import { signIn } from "@/lib/auth-client";
 import { toast } from "sonner";
 
 interface SignInFormProps {
@@ -97,22 +97,6 @@ export default function SignInForm({ isPending = false }: SignInFormProps) {
       });
 
       if (error) {
-        if (
-          error.code === "EMAIL_NOT_VERIFIED" ||
-          error.message?.toLowerCase().includes("not verified")
-        ) {
-          toast.error("Your email is not verified. Redirecting to verification...");
-          try {
-            await authClient.emailOtp.sendVerificationOtp({
-              email: email.toLowerCase().trim(),
-              type: "email-verification",
-            });
-          } catch {
-            // Safe fallback if rate-limited
-          }
-          router.push(`/sign-up?verifyEmail=${encodeURIComponent(email.toLowerCase().trim())}`);
-          return;
-        }
         toast.error(error.message || "Invalid email or password");
         return;
       }
@@ -140,13 +124,6 @@ export default function SignInForm({ isPending = false }: SignInFormProps) {
       });
 
       if (error) {
-        if (
-          error.code === "EMAIL_NOT_VERIFIED" ||
-          error.message?.toLowerCase().includes("not verified")
-        ) {
-          toast.error(`The ${account.badge} demo account email is not verified.`);
-          return;
-        }
         if (
           error.code === "INVALID_EMAIL_OR_PASSWORD" ||
           error.message?.toLowerCase().includes("invalid")

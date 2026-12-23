@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import {
   Loader2,
@@ -11,10 +11,6 @@ import {
   Camera,
   ImagePlus,
   X,
-  KeyRound,
-  RefreshCw,
-  ArrowLeft,
-  ShieldCheck,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -24,52 +20,23 @@ import { Checkbox } from "@/components/ui/checkbox";
 import Image from "next/image";
 import { env } from "@/config/env-config";
 import validatePassword from "@/lib/utils/verify-password";
-import { authClient, signIn, signUp } from "@/lib/auth-client";
+import { signIn, signUp } from "@/lib/auth-client";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { SignUpType } from "../../../../typescript/main";
 
 interface SignupFormProps {
   isPending?: boolean;
-  initialVerifyEmail?: string;
 }
 
-export default function SignupForm({
-  isPending = false,
-  initialVerifyEmail = "",
-}: SignupFormProps) {
+export default function SignupForm({ isPending = false }: SignupFormProps) {
   const router = useRouter();
-
-  // Multi-step state: "form" for registration details, "otp" for 6-digit email code
-  const [step, setStep] = useState<"form" | "otp">(initialVerifyEmail ? "otp" : "form");
-  const [pendingEmail, setPendingEmail] = useState(initialVerifyEmail);
-  const [otp, setOtp] = useState("");
 
   const [preview, setPreview] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isVerifying, setIsVerifying] = useState(false);
-  const [isResending, setIsResending] = useState(false);
-
-  // 60-second resend cooldown & 5-minute (300s) OTP expiry timer
-  const [resendCooldown, setResendCooldown] = useState(initialVerifyEmail ? 60 : 0);
-  const [otpTimer, setOtpTimer] = useState(300);
-
-  // Timer countdown hook for OTP verification view
-  useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
-    if (step === "otp") {
-      interval = setInterval(() => {
-        setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
-        setOtpTimer((prev) => (prev > 0 ? prev - 1 : 0));
-      }, 1000);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [step]);
 
   const handleImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -148,39 +115,12 @@ export default function SignupForm({
       });
 
       if (error) {
-        // If account was previously registered but remains unverified, send a fresh OTP
-        if (
-          error.code === "USER_ALREADY_EXISTS" ||
-          error.message?.toLowerCase().includes("already exists")
-        ) {
-          try {
-            const resendRes = await authClient.emailOtp.sendVerificationOtp({
-              email: normalizedEmail,
-              type: "email-verification",
-            });
-
-            if (!resendRes.error) {
-              toast.info("Account is pending email verification. A new 6-digit code has been sent.");
-              setPendingEmail(normalizedEmail);
-              setStep("otp");
-              setResendCooldown(60);
-              setOtpTimer(300);
-              return;
-            }
-          } catch {
-            // Fall through to general error toast
-          }
-        }
-
         toast.error(error.message || "Failed to create account");
         return;
       }
 
-      toast.success("Verification code sent to your email!");
-      setPendingEmail(normalizedEmail);
-      setStep("otp");
-      setResendCooldown(60);
-      setOtpTimer(300);
+      toast.success("Account created successfully! Welcome to DriveFlow.");
+      window.location.replace("/dashboard");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Registration failed";
       toast.error(msg);
@@ -189,202 +129,6 @@ export default function SignupForm({
     }
   }
 
-  async function handleVerifyOtp(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
-    const sanitizedOtp = otp.trim();
-    if (sanitizedOtp.length !== 6) {
-      toast.error("Please enter the complete 6-digit verification code.");
-      return;
-    }
-
-    try {
-      setIsVerifying(true);
-
-      const { error } = await authClient.emailOtp.verifyEmail({
-        email: pendingEmail,
-        otp: sanitizedOtp,
-      });
-
-      if (error) {
-        toast.error(error.message || "Invalid or expired verification code. Please try again.");
-        return;
-      }
-
-      toast.success("Email verified successfully! Welcome to DriveFlow.");
-      window.location.replace("/dashboard");
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Verification failed";
-      toast.error(msg);
-    } finally {
-      setIsVerifying(false);
-    }
-  }
-
-  async function handleResendOtp() {
-    if (resendCooldown > 0 || isResending) return;
-
-    try {
-      setIsResending(true);
-
-      const { error } = await authClient.emailOtp.sendVerificationOtp({
-        email: pendingEmail,
-        type: "email-verification",
-      });
-
-      if (error) {
-        toast.error(error.message || "Failed to resend code. Please try again.");
-        return;
-      }
-
-      toast.success("A new 6-digit verification code has been sent to your email!");
-      setResendCooldown(60);
-      setOtpTimer(300);
-      setOtp("");
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to resend code";
-      toast.error(msg);
-    } finally {
-      setIsResending(false);
-    }
-  }
-
-  // Format expiration timer as mm:ss
-  const formatTimer = (seconds: number) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs < 10 ? "0" : ""}${secs}`;
-  };
-
-  // --------------------------------------------------------------------------
-  // STEP 2: OTP VERIFICATION VIEW
-  // --------------------------------------------------------------------------
-  if (step === "otp") {
-    return (
-      <form className="space-y-6" onSubmit={handleVerifyOtp}>
-        <div className="flex flex-col items-center text-center">
-          <div className="flex size-14 items-center justify-center rounded-2xl bg-brand/10 text-brand">
-            <ShieldCheck className="size-7" />
-          </div>
-          <h2 className="mt-4 text-xl font-bold tracking-tight text-foreground">
-            Verify your email
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            We sent a 6-digit verification code to
-          </p>
-          <p className="font-semibold text-foreground text-sm mt-0.5">
-            {pendingEmail}
-          </p>
-        </div>
-
-        {/* 6-Digit OTP Input */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="otp" className="text-sm font-semibold">
-              Enter 6-digit code
-            </Label>
-            <span className="text-xs font-medium text-muted-foreground">
-              {otpTimer > 0 ? (
-                <span className="text-amber-500 font-mono">
-                  Expires in {formatTimer(otpTimer)}
-                </span>
-              ) : (
-                <span className="text-destructive font-medium">Code expired</span>
-              )}
-            </span>
-          </div>
-
-          <div className="relative">
-            <KeyRound className="absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground" />
-            <Input
-              id="otp"
-              name="otp"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              value={otp}
-              onChange={(e) => {
-                const cleaned = e.target.value.replace(/\D/g, "").slice(0, 6);
-                setOtp(cleaned);
-              }}
-              placeholder="000000"
-              required
-              autoFocus
-              className="h-14 rounded-xl border-border/70 bg-background/60 pl-11 text-center font-mono text-2xl font-bold tracking-[0.4em] shadow-none focus-visible:border-brand focus-visible:ring-brand/20"
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Check your inbox and spam folder. Code is valid for 5 minutes.
-          </p>
-        </div>
-
-        {/* Submit Verification */}
-        <Button
-          type="submit"
-          disabled={isVerifying || otp.length !== 6 || otpTimer === 0}
-          className="group h-12 w-full cursor-pointer rounded-xl bg-brand text-sm font-semibold text-brand-foreground shadow-lg shadow-brand/15 transition-all hover:brightness-95 active:scale-[0.99]"
-        >
-          {isVerifying ? (
-            <>
-              <Loader2 className="size-4 animate-spin mr-2" />
-              Verifying code...
-            </>
-          ) : (
-            <>
-              Verify & Complete Registration
-              <ArrowRight className="size-4 transition-transform group-hover:translate-x-1 ml-1" />
-            </>
-          )}
-        </Button>
-
-        {/* Resend Code Action */}
-        <div className="flex flex-col items-center gap-3 pt-2">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={handleResendOtp}
-            disabled={resendCooldown > 0 || isResending}
-            className="text-xs text-muted-foreground hover:text-brand"
-          >
-            {isResending ? (
-              <>
-                <Loader2 className="size-3.5 animate-spin mr-1.5" />
-                Sending new code...
-              </>
-            ) : resendCooldown > 0 ? (
-              <>
-                <RefreshCw className="size-3.5 mr-1.5 opacity-60" />
-                Resend code in {resendCooldown}s
-              </>
-            ) : (
-              <>
-                <RefreshCw className="size-3.5 mr-1.5" />
-                Didn&apos;t get the code? Resend code
-              </>
-            )}
-          </Button>
-
-          <Button
-            type="button"
-            variant="link"
-            onClick={() => {
-              setStep("form");
-              setOtp("");
-            }}
-            className="text-xs text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="size-3.5 mr-1" />
-            Change email address or details
-          </Button>
-        </div>
-      </form>
-    );
-  }
-
-  // --------------------------------------------------------------------------
-  // STEP 1: INITIAL REGISTRATION FORM
-  // --------------------------------------------------------------------------
   return (
     <form className="space-y-5" onSubmit={handleSubmit}>
       {/* Profile Image */}
@@ -572,11 +316,11 @@ export default function SignupForm({
         {isSubmitting || isPending ? (
           <>
             <Loader2 className="size-4 animate-spin mr-2" />
-            Sending verification code...
+            Creating account...
           </>
         ) : (
           <>
-            Continue & Send Verification Code
+            Create account
             <ArrowRight className="size-4 transition-transform group-hover:translate-x-1 ml-1" />
           </>
         )}
